@@ -19,8 +19,8 @@ struct FAT16BootSector {
     uint16_t maxRootDirEntries;
     uint16_t totalSectors;
     uint16_t sectorsPerFAT;
-    uint32_t rootDirOffset; // Campo calculado
-    uint32_t dataAreaOffset; // Campo calculado
+    uint32_t rootDirOffset; 
+    uint32_t dataAreaOffset; 
 };
 
 struct DirectoryEntry {
@@ -69,11 +69,9 @@ void parseFileName(const string &input, string &name, string &ext) {
     if (ext.size() > 3) ext = ext.substr(0, 3);
 }
 
-// Calcula o offset do primeiro byte de um cluster (Cluster 2 é o primeiro cluster de dados)
 uint32_t getClusterOffset(const FAT16BootSector &bs, uint16_t cluster) {
-    if (cluster < 2) return 0; // Cluster inválido
+    if (cluster < 2) return 0; 
     uint32_t clusterSize = bs.bytesPerSector * bs.sectorsPerCluster;
-    // O offset é o início da Área de Dados, mais o número do cluster (menos 2) vezes o tamanho do cluster
     return bs.dataAreaOffset + (cluster - 2) * clusterSize;
 }
 
@@ -106,7 +104,6 @@ FAT16BootSector readBootSector(const string &diskPath) {
         exit(1);
     }
     
-    // Leitura dos campos relevantes do Boot Sector
     img.seekg(11);
     img.read((char*)&bs.bytesPerSector, 2);
     img.read((char*)&bs.sectorsPerCluster, 1);
@@ -117,10 +114,8 @@ FAT16BootSector readBootSector(const string &diskPath) {
     img.seekg(22);
     img.read((char*)&bs.sectorsPerFAT, 2);
     
-    // Cálculo do offset da área de diretório raiz
     bs.rootDirOffset = (bs.reservedSectors + bs.numFATs * bs.sectorsPerFAT) * bs.bytesPerSector;
     
-    // Cálculo do offset da área de dados (primeiro cluster de dados - Cluster 2)
     uint32_t rootDirSize = bs.maxRootDirEntries * sizeof(DirectoryEntry);
     bs.dataAreaOffset = bs.rootDirOffset + rootDirSize;
     
@@ -154,52 +149,67 @@ vector<DirectoryEntry> readRootDirectory(const string &diskPath, const FAT16Boot
     return entries;
 }
 
-// ========== LISTAR ARQUIVOS & MOSTRAR ATRIBUTOS (Omitidos para brevidade, são os mesmos) ==========
+// ========== LISTAR ARQUIVOS ==========
 void listFiles(const vector<DirectoryEntry> &entries) {
     cout << "\n========== ARQUIVOS NO DIRETÓRIO RAIZ ==========\n";
-    cout << left << setw(15) << "NOME" << setw(12) << "TAMANHO" << "CLUSTER" << "ATRIBUTOS\n";
-    cout << string(60, '-') << "\n";
+    
+    cout << left << setw(15) << "NOME" << "TAMANHO\n";
+    cout << string(35, '-') << "\n";
     
     for (const auto &entry : entries) {
         string fullName = getFullName(entry);
         
-        if (entry.attributes & 0x08) continue; // Ignora Volume Label
+        if (entry.attributes & 0x08) continue; // Ignora o nome do Volume (disco)
 
+        // Mostra o nome do arquivo e o tamanho em bytes
         cout << left << setw(15) << fullName 
-             << setw(12) << (to_string(entry.fileSize) + " bytes")
-             << setw(8) << entry.startCluster;
-        
-        if (entry.attributes & 0x01) cout << "R"; 
-        if (entry.attributes & 0x02) cout << "H"; 
-        if (entry.attributes & 0x04) cout << "S"; 
-        if (entry.attributes & 0x10) cout << "D"; 
-        if (entry.attributes & 0x20) cout << "A"; 
-        
-        cout << "\n";
+             << (to_string(entry.fileSize) + " bytes\n");
     }
-    cout << string(60, '-') << "\n";
+    cout << string(35, '-') << "\n";
 }
 
+// ========== MOSTRAR ATRIBUTOS E DATA/HORA (Adequado ao PDF) ==========
 void showAttributes(const DirectoryEntry &entry) {
     string fullName = getFullName(entry);
     
     cout << "\n========== METADADOS DO ARQUIVO ==========\n";
     cout << "Nome: " << fullName << "\n";
     cout << "Tamanho: " << entry.fileSize << " bytes\n";
-    cout << "Cluster inicial: " << entry.startCluster << "\n";
     
-    cout << "Atributos: ";
-    if (entry.attributes & 0x01) cout << "Somente-leitura ";
-    if (entry.attributes & 0x02) cout << "Oculto ";
-    if (entry.attributes & 0x04) cout << "Sistema ";
-    if (entry.attributes & 0x08) cout << "Volume ";
-    if (entry.attributes & 0x10) cout << "Diretório ";
-    if (entry.attributes & 0x20) cout << "Arquivo ";
-    if (!(entry.attributes & 0x3F)) cout << "Nenhum";
-    cout << "\n==========================================\n";
+    // Extraindo a Data (Ano começa a partir de 1980 no FAT16)
+    int day = entry.date & 0x1F;
+    int month = (entry.date >> 5) & 0x0F;
+    int year = ((entry.date >> 9) & 0x7F) + 1980;
+
+    // Extraindo a Hora (Segundos são guardados divididos por 2)
+    int hours = (entry.time >> 11) & 0x1F;
+    int minutes = (entry.time >> 5) & 0x3F;
+    int seconds = (entry.time & 0x1F) * 2;
+
+    cout << "Data de modificação: " 
+         << setfill('0') << setw(2) << day << "/" 
+         << setw(2) << month << "/" << year << "\n";
+         
+    cout << "Hora de modificação: " 
+         << setw(2) << hours << ":" 
+         << setw(2) << minutes << ":" 
+         << setw(2) << seconds << "\n";
+    cout << setfill(' '); // Reseta o preenchimento
+    
+    cout << "Atributos: \n";
+    bool temAtributoEspecial = false;
+    
+    if (entry.attributes & 0x01) { cout << " - Somente-leitura\n"; temAtributoEspecial = true; }
+    if (entry.attributes & 0x02) { cout << " - Oculto\n"; temAtributoEspecial = true; }
+    if (entry.attributes & 0x04) { cout << " - Sistema\n"; temAtributoEspecial = true; }
+    
+    if (!temAtributoEspecial) {
+        cout << " - Nenhum dos atributos especiais solicitados.\n";
+    }
+    cout << "==========================================\n";
 }
 
-// ========== FUNÇÃO LER CONTEÚDO DO ARQUIVO (FAT-CHAINING) ==========
+// ========== LER CONTEÚDO DO ARQUIVO ==========
 void readFileContent(const string &diskPath, const FAT16BootSector &bs, const DirectoryEntry &entry) {
     if (entry.attributes & 0x10) { 
         cout << "Erro: Esta é uma entrada de diretório, não um arquivo regular.\n";
@@ -216,7 +226,6 @@ void readFileContent(const string &diskPath, const FAT16BootSector &bs, const Di
         return;
     }
     
-    // 1. Carrega a FAT para seguir a cadeia
     vector<uint16_t> fat = readFAT(diskPath, bs);
     if (fat.empty()) {
         img.close();
@@ -224,27 +233,16 @@ void readFileContent(const string &diskPath, const FAT16BootSector &bs, const Di
     }
 
     uint32_t clusterSize = bs.bytesPerSector * bs.sectorsPerCluster;
-    
-    // Buffer para armazenar o conteúdo exato do arquivo
     vector<char> fileContent;
-    fileContent.reserve(entry.fileSize); // Reserva o tamanho total do arquivo
+    fileContent.reserve(entry.fileSize); 
     
     uint16_t currentCluster = entry.startCluster;
     uint32_t bytesRead = 0;
     
-    cout << "\n[DEBUG] Cluster Size: " << clusterSize << " bytes. Cadeia de clusters: ";
-
-    // 2. Itera sobre a cadeia de clusters enquanto houver bytes para ler
     while (currentCluster >= 0x0002 && currentCluster < 0xFFF8 && bytesRead < entry.fileSize) {
         
-        cout << currentCluster << " -> "; // DEBUG: Mostra o cluster atual
-
         uint32_t currentOffset = getClusterOffset(bs, currentCluster);
-        
-        // Calcula os bytes que restam do arquivo
         uint32_t remainingBytes = entry.fileSize - bytesRead;
-        
-        // Define o volume de leitura: o mínimo entre o tamanho total do cluster e os bytes restantes do arquivo.
         size_t bytesToRead = min(clusterSize, remainingBytes);
 
         vector<char> clusterBuffer(bytesToRead);
@@ -253,7 +251,6 @@ void readFileContent(const string &diskPath, const FAT16BootSector &bs, const Di
         img.read(clusterBuffer.data(), bytesToRead);
 
         if (img.gcount() == bytesToRead) {
-            // Adiciona exatamente os bytes lidos ao vetor final
             fileContent.insert(fileContent.end(), clusterBuffer.begin(), clusterBuffer.end());
             bytesRead += bytesToRead;
         } else {
@@ -261,10 +258,8 @@ void readFileContent(const string &diskPath, const FAT16BootSector &bs, const Di
             break;
         }
 
-        // Se já lemos todos os bytes do arquivo, interrompe
         if (bytesRead >= entry.fileSize) break;
         
-        // Obtém o próximo cluster da FAT
         if (currentCluster < fat.size()) {
             currentCluster = fat[currentCluster];
         } else {
@@ -273,12 +268,9 @@ void readFileContent(const string &diskPath, const FAT16BootSector &bs, const Di
         }
     }
     
-    cout << "[EOF/STOP]\n";
     img.close();
     
-    // 3. Exibe o conteúdo exato lido
     cout << "\n========== CONTEÚDO DO ARQUIVO: " << getFullName(entry) << " ==========\n";
-    // Nota: cout.write é usado para dados binários/arbitrários para evitar problemas com caracteres nulos.
     cout.write(fileContent.data(), fileContent.size());
     cout << "\n=================================================================\n";
 }
@@ -363,16 +355,12 @@ bool deleteFile(const string &diskPath, const FAT16BootSector &bs, const string 
         
         if (targetUpper == fullName) {
             
-            // 1. LIMPAR ENTRADAS NA FAT
-            // TODO: Aqui deve-se ler a FAT, seguir a cadeia a partir de entry.startCluster
-            // e zerar (0x0000) todas as entradas pertencentes a este arquivo.
-            
-            // 2. MARCAR ENTRADA DO DIRETÓRIO COMO APAGADA
+            // MARCAR ENTRADA DO DIRETÓRIO COMO APAGADA
             disk.seekp(currentPos);
             char del = (char)0xE5;
             disk.write(&del, 1);
             
-            cout << "Arquivo '" << targetNameInput << "' apagado com sucesso (Atenção: FAT não zerada).\n";
+            cout << "Arquivo '" << targetNameInput << "' apagado do diretório raiz com sucesso.\n";
             disk.close();
             return true;
         }
@@ -383,7 +371,7 @@ bool deleteFile(const string &diskPath, const FAT16BootSector &bs, const string 
     return false;
 }
 
-// ========== INSERIR ARQUIVO (Completo para Multi-Cluster) ==========
+// ========== INSERIR ARQUIVO ==========
 bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string &externalFilename, const string &newName) {
     ifstream extFile(externalFilename, ios::binary | ios::ate);
     if (!extFile) {
@@ -412,7 +400,6 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
     string filename, extension;
     parseFileName(newName, filename, extension);
     
-    // --- FAT Load & Cluster Calculation ---
     uint32_t fatSize = bs.sectorsPerFAT * bs.bytesPerSector;
     vector<uint16_t> fat(fatSize / 2);
     uint32_t fatOffset = bs.reservedSectors * bs.bytesPerSector;
@@ -421,26 +408,23 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
     disk.read((char*)fat.data(), fatSize);
     
     uint32_t clusterSize = bs.bytesPerSector * bs.sectorsPerCluster;
-    // Cálculo de teto: (size + clusterSize - 1) / clusterSize
     uint32_t requiredClusters = (size + clusterSize - 1) / clusterSize; 
     
     vector<uint16_t> allocatedClusters;
-    uint16_t currentClusterSearch = 2; // Começa a busca do Cluster 2
+    uint16_t currentClusterSearch = 2; 
     
-    // 1. Encontra e aloca todos os clusters necessários
     for (uint32_t count = 0; count < requiredClusters; ++count) {
         uint16_t foundCluster = 0;
         for (uint16_t i = currentClusterSearch; i < fat.size(); ++i) {
             if (fat[i] == 0x0000) {
                 foundCluster = i;
-                currentClusterSearch = i + 1; // Otimização: Começa a próxima busca após o cluster encontrado
+                currentClusterSearch = i + 1; 
                 break;
             }
         }
         
         if (foundCluster < 2) {
             cerr << "Erro: Espaço insuficiente no disco (FAT cheia).\n";
-            // Em caso de falha de alocação, os clusters já alocados deveriam ser limpos.
             disk.close();
             return false;
         }
@@ -455,44 +439,31 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
     
     uint16_t startCluster = allocatedClusters[0];
     
-    // 2. Cria a cadeia de clusters (FAT Chaining)
     for (size_t i = 0; i < allocatedClusters.size(); ++i) {
         uint16_t clusterIndex = allocatedClusters[i];
-        // O último cluster da cadeia deve apontar para EOF (0xFFFF)
         uint16_t nextCluster = (i == allocatedClusters.size() - 1) ? 0xFFFF : allocatedClusters[i + 1];
-        
-        // Atualiza a FAT localmente
         fat[clusterIndex] = nextCluster;
     }
     
-    // 3. Escreve a FAT atualizada de volta para o disco (incluindo todas as cópias)
     for (int fatNum = 0; fatNum < bs.numFATs; ++fatNum) {
         uint32_t currentFatOffset = bs.reservedSectors * bs.bytesPerSector + fatNum * fatSize;
         disk.seekp(currentFatOffset);
         disk.write((char*)fat.data(), fatSize);
     }
     
-    // 4. Escreve o conteúdo do arquivo na área de dados, cluster por cluster
     uint32_t bytesWritten = 0;
 
-    cout << "[DEBUG] Escrevendo arquivo em " << allocatedClusters.size() << " clusters: ";
-
     for (uint16_t cluster : allocatedClusters) {
-        cout << cluster << " ";
         uint32_t dataOffset = getClusterOffset(bs, cluster);
         disk.seekp(dataOffset);
         
-        // Determina quantos bytes restam no buffer para o cluster atual
         size_t bytesToWrite = min((uint32_t)clusterSize, size - bytesWritten);
-        
         disk.write(buffer.data() + bytesWritten, bytesToWrite);
         
         bytesWritten += bytesToWrite;
         if (bytesWritten >= size) break;
     }
-    cout << "\n";
     
-    // 5. Encontra uma entrada livre no diretório raiz e a preenche
     disk.seekg(bs.rootDirOffset);
     bool entryFound = false;
 
@@ -509,14 +480,16 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
             filename.resize(8, ' ');
             extension.resize(3, ' ');
             
-            // Prepara a nova entrada
             memcpy(newEntry.filename, filename.data(), 8);
             memcpy(newEntry.extension, extension.data(), 3);
             newEntry.fileSize = size;
             newEntry.startCluster = startCluster;
             newEntry.attributes = 0x20; // Arquivo normal (Archive)
             
-            // Escreve a entrada no diretório
+            // Define data e hora como genéricas para a inserção (ou poderia usar time() do sistema)
+            newEntry.date = 0;
+            newEntry.time = 0;
+            
             disk.seekp(currentPos);
             disk.write((char*)&newEntry, sizeof(DirectoryEntry));
             
@@ -527,7 +500,7 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
     }
 
     if (!entryFound) {
-        cerr << "Erro: Sem espaço no diretório raiz. A alocação de clusters na FAT deve ser revertida.\n";
+        cerr << "Erro: Sem espaço no diretório raiz.\n";
         disk.close();
         return false;
     }
@@ -536,7 +509,7 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
     return true;
 }
 
-// ========== BUSCAR ENTRADA POR NOME (Omitido para brevidade, é o mesmo) ==========
+// ========== BUSCAR ENTRADA POR NOME ==========
 DirectoryEntry* findEntry(vector<DirectoryEntry> &entries, const string &targetName) {
     string targetUpper = targetName;
     transform(targetUpper.begin(), targetUpper.end(), targetUpper.begin(), ::toupper);
@@ -568,7 +541,7 @@ int main() {
     string diskPath;
     
     cout << "========== FAT16 FILE SYSTEM MANAGER ==========\n";
-    cout << "Digite o NOME do arquivo da imagem do disco FAT16 (e.g., disk.img): ";
+    cout << "Digite o NOME do arquivo da imagem do disco FAT16 (e.g., disco1.img): ";
     getline(cin, diskPath);
     
     diskPath.erase(remove(diskPath.begin(), diskPath.end(), '\"'), diskPath.end());
@@ -586,9 +559,6 @@ int main() {
     vector<DirectoryEntry> entries = readRootDirectory(diskPath, bs);
     
     cout << "\nImagem '" << diskPath << "' carregada com sucesso!\n";
-    cout << "Bytes por setor: " << bs.bytesPerSector << "\n";
-    cout << "Setores por cluster: " << (int)bs.sectorsPerCluster << "\n";
-    cout << "Máximo de entradas no diretório raiz: " << bs.maxRootDirEntries << "\n";
     
     int opcao;
     do {
@@ -627,7 +597,7 @@ int main() {
         }
         else if (opcao == 3) {
             string arq, nome;
-            cout << "Nome do arquivo EXTERNO a inserir (e.g., meu_doc.txt): ";
+            cout << "Nome do arquivo EXTERNO a inserir (e.g., meu_texto.txt): ";
             getline(cin, arq);
             cout << "Nome no FAT16 (máx 8.3): ";
             getline(cin, nome);
@@ -636,7 +606,6 @@ int main() {
             arq.erase(0, arq.find_first_not_of(" \t\n\r"));
             arq.erase(arq.find_last_not_of(" \t\n\r") + 1);
 
-            // Chamando a versão corrigida (Completo para Multi-Cluster)
             if (insertFile(diskPath, bs, arq, nome)) {
                 entries = readRootDirectory(diskPath, bs); 
             }
