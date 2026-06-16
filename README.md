@@ -1,4 +1,5 @@
 #g++ gerenciador_fat16.cpp -o gerenciador_fat16Og++ gerenciador_fat16.cpp -o gerenciador_fat16./gerenciador   
+
 ./gerenciador
 
 #inserir arquivo:
