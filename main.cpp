@@ -7,10 +7,10 @@
 #include <cstdint>
 #include <algorithm>
 #include <sstream>
+#include <ctime>
 
 using namespace std;
 
-// ========== ESTRUTURAS ==========
 struct FAT16BootSector {
     uint16_t bytesPerSector;
     uint8_t sectorsPerCluster;
@@ -34,7 +34,7 @@ struct DirectoryEntry {
     uint32_t fileSize;
 };
 
-// ========== FUNÇÕES AUXILIARES ==========
+// FUNÇÕES AUXILIARES
 string cleanString(const char* str, size_t maxLen) {
     string result;
     for (size_t i = 0; i < maxLen; ++i) {
@@ -75,7 +75,7 @@ uint32_t getClusterOffset(const FAT16BootSector &bs, uint16_t cluster) {
     return bs.dataAreaOffset + (cluster - 2) * clusterSize;
 }
 
-// ========== LEITURA DA FAT ==========
+// LEITURA DA FAT
 vector<uint16_t> readFAT(const string &diskPath, const FAT16BootSector &bs) {
     uint32_t fatSize = bs.sectorsPerFAT * bs.bytesPerSector;
     vector<uint16_t> fat(fatSize / 2);
@@ -94,7 +94,7 @@ vector<uint16_t> readFAT(const string &diskPath, const FAT16BootSector &bs) {
     return fat;
 }
 
-// ========== LEITURA DO BOOT SECTOR ==========
+// LEITURA DO BOOT SECTOR 
 FAT16BootSector readBootSector(const string &diskPath) {
     FAT16BootSector bs = {};
     ifstream img(diskPath, ios::binary);
@@ -123,7 +123,7 @@ FAT16BootSector readBootSector(const string &diskPath) {
     return bs;
 }
 
-// ========== LEITURA DO DIRETÓRIO RAIZ ==========
+// LEITURA DO DIRETÓRIO RAIZ 
 vector<DirectoryEntry> readRootDirectory(const string &diskPath, const FAT16BootSector &bs) {
     vector<DirectoryEntry> entries;
     ifstream img(diskPath, ios::binary);
@@ -149,7 +149,7 @@ vector<DirectoryEntry> readRootDirectory(const string &diskPath, const FAT16Boot
     return entries;
 }
 
-// ========== LISTAR ARQUIVOS ==========
+// LISTAR ARQUIVOS 
 void listFiles(const vector<DirectoryEntry> &entries) {
     cout << "\n========== ARQUIVOS NO DIRETÓRIO RAIZ ==========\n";
     
@@ -159,16 +159,15 @@ void listFiles(const vector<DirectoryEntry> &entries) {
     for (const auto &entry : entries) {
         string fullName = getFullName(entry);
         
-        if (entry.attributes & 0x08) continue; // Ignora o nome do Volume (disco)
+        if (entry.attributes & 0x08) continue;
 
-        // Mostra o nome do arquivo e o tamanho em bytes
         cout << left << setw(15) << fullName 
              << (to_string(entry.fileSize) + " bytes\n");
     }
     cout << string(35, '-') << "\n";
 }
 
-// ========== MOSTRAR ATRIBUTOS E DATA/HORA (Adequado ao PDF) ==========
+//MOSTRAR ATRIBUTOS E DATA/HORA
 void showAttributes(const DirectoryEntry &entry) {
     string fullName = getFullName(entry);
     
@@ -176,17 +175,15 @@ void showAttributes(const DirectoryEntry &entry) {
     cout << "Nome: " << fullName << "\n";
     cout << "Tamanho: " << entry.fileSize << " bytes\n";
     
-    // Extraindo a Data (Ano começa a partir de 1980 no FAT16)
     int day = entry.date & 0x1F;
     int month = (entry.date >> 5) & 0x0F;
     int year = ((entry.date >> 9) & 0x7F) + 1980;
 
-    // Extraindo a Hora (Segundos são guardados divididos por 2)
     int hours = (entry.time >> 11) & 0x1F;
     int minutes = (entry.time >> 5) & 0x3F;
     int seconds = (entry.time & 0x1F) * 2;
 
-    cout << "Data de modificação: " 
+    cout << right << "Data de modificação: " 
          << setfill('0') << setw(2) << day << "/" 
          << setw(2) << month << "/" << year << "\n";
          
@@ -194,22 +191,19 @@ void showAttributes(const DirectoryEntry &entry) {
          << setw(2) << hours << ":" 
          << setw(2) << minutes << ":" 
          << setw(2) << seconds << "\n";
-    cout << setfill(' '); // Reseta o preenchimento
+         
+    cout << setfill(' ') << left;
     
     cout << "Atributos: \n";
-    bool temAtributoEspecial = false;
     
-    if (entry.attributes & 0x01) { cout << " - Somente-leitura\n"; temAtributoEspecial = true; }
-    if (entry.attributes & 0x02) { cout << " - Oculto\n"; temAtributoEspecial = true; }
-    if (entry.attributes & 0x04) { cout << " - Sistema\n"; temAtributoEspecial = true; }
+    cout << " - Somente-leitura: " << ((entry.attributes & 0x01) ? "Sim" : "Nao") << "\n";
+    cout << " - Oculto: "          << ((entry.attributes & 0x02) ? "Sim" : "Nao") << "\n";
+    cout << " - Sistema: "         << ((entry.attributes & 0x04) ? "Sim" : "Nao") << "\n";
     
-    if (!temAtributoEspecial) {
-        cout << " - Nenhum dos atributos especiais solicitados.\n";
-    }
     cout << "==========================================\n";
 }
 
-// ========== LER CONTEÚDO DO ARQUIVO ==========
+// LER CONTEÚDO DO ARQUIVO
 void readFileContent(const string &diskPath, const FAT16BootSector &bs, const DirectoryEntry &entry) {
     if (entry.attributes & 0x10) { 
         cout << "Erro: Esta é uma entrada de diretório, não um arquivo regular.\n";
@@ -275,7 +269,7 @@ void readFileContent(const string &diskPath, const FAT16BootSector &bs, const Di
     cout << "\n=================================================================\n";
 }
 
-// ========== RENOMEAR ARQUIVO ==========
+//RENOMEAR ARQUIVO
 bool renameFile(const string &diskPath, const FAT16BootSector &bs, const string &oldNameInput, const string &newNameInput) {
     fstream disk(diskPath, ios::in | ios::out | ios::binary);
     if (!disk) {
@@ -329,7 +323,7 @@ bool renameFile(const string &diskPath, const FAT16BootSector &bs, const string 
     return false;
 }
 
-// ========== APAGAR ARQUIVO ==========
+//APAGAR ARQUIVO
 bool deleteFile(const string &diskPath, const FAT16BootSector &bs, const string &targetNameInput) {
     fstream disk(diskPath, ios::in | ios::out | ios::binary);
     if (!disk) {
@@ -354,13 +348,11 @@ bool deleteFile(const string &diskPath, const FAT16BootSector &bs, const string 
         transform(fullName.begin(), fullName.end(), fullName.begin(), ::toupper);
         
         if (targetUpper == fullName) {
-            
-            // MARCAR ENTRADA DO DIRETÓRIO COMO APAGADA
             disk.seekp(currentPos);
             char del = (char)0xE5;
             disk.write(&del, 1);
             
-            cout << "Arquivo '" << targetNameInput << "' apagado do diretório raiz com sucesso.\n";
+            cout << "Arquivo '" << targetNameInput << "' apagado com sucesso.\n";
             disk.close();
             return true;
         }
@@ -371,11 +363,11 @@ bool deleteFile(const string &diskPath, const FAT16BootSector &bs, const string 
     return false;
 }
 
-// ========== INSERIR ARQUIVO ==========
+// INSERIR ARQIUVO
 bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string &externalFilename, const string &newName) {
     ifstream extFile(externalFilename, ios::binary | ios::ate);
     if (!extFile) {
-        cerr << "Erro ao abrir o arquivo externo: " << externalFilename << " (Verifique se está no mesmo diretório).\n";
+        cerr << "Erro ao abrir o arquivo externo: " << externalFilename << "\n";
         return false;
     }
     
@@ -424,18 +416,14 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
         }
         
         if (foundCluster < 2) {
-            cerr << "Erro: Espaço insuficiente no disco (FAT cheia).\n";
+            cerr << "Erro: Espaço insuficiente no disco.\n";
             disk.close();
             return false;
         }
         allocatedClusters.push_back(foundCluster);
     }
 
-    if (allocatedClusters.empty()) {
-        cerr << "Erro de lógica: Nenhum cluster alocado.\n";
-        disk.close();
-        return false;
-    }
+    if (allocatedClusters.empty()) { return false; }
     
     uint16_t startCluster = allocatedClusters[0];
     
@@ -452,14 +440,11 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
     }
     
     uint32_t bytesWritten = 0;
-
     for (uint16_t cluster : allocatedClusters) {
         uint32_t dataOffset = getClusterOffset(bs, cluster);
         disk.seekp(dataOffset);
-        
         size_t bytesToWrite = min((uint32_t)clusterSize, size - bytesWritten);
         disk.write(buffer.data() + bytesWritten, bytesToWrite);
-        
         bytesWritten += bytesToWrite;
         if (bytesWritten >= size) break;
     }
@@ -476,7 +461,6 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
         if (firstByte == 0x00 || firstByte == 0xE5) {
             
             DirectoryEntry newEntry = {};
-            
             filename.resize(8, ' ');
             extension.resize(3, ' ');
             
@@ -484,32 +468,32 @@ bool insertFile(const string &diskPath, const FAT16BootSector &bs, const string 
             memcpy(newEntry.extension, extension.data(), 3);
             newEntry.fileSize = size;
             newEntry.startCluster = startCluster;
-            newEntry.attributes = 0x20; // Arquivo normal (Archive)
+            newEntry.attributes = 0x20; 
             
-            // Define data e hora como genéricas para a inserção (ou poderia usar time() do sistema)
-            newEntry.date = 0;
-            newEntry.time = 0;
+            time_t t = time(nullptr) - (3 * 3600); // Subtrai 3h do UTC para dar Brasília (GMT-3)
+            tm* now = gmtime(&t);
+
+            uint16_t fatDate = ((now->tm_year - 80) << 9) | ((now->tm_mon + 1) << 5) | (now->tm_mday);
+            uint16_t fatTime = (now->tm_hour << 11) | (now->tm_min << 5) | (now->tm_sec / 2);
+
+            newEntry.date = fatDate;
+            newEntry.time = fatTime;
             
             disk.seekp(currentPos);
             disk.write((char*)&newEntry, sizeof(DirectoryEntry));
             
-            cout << "Arquivo inserido: " << getFullName(newEntry) << " (" << size << " bytes) no cluster inicial: " << startCluster << "\n";
+            cout << "Arquivo inserido com sucesso!\n";
             entryFound = true;
             break;
         }
     }
 
-    if (!entryFound) {
-        cerr << "Erro: Sem espaço no diretório raiz.\n";
-        disk.close();
-        return false;
-    }
-    
+    if (!entryFound) cerr << "Erro: Sem espaço no diretório raiz.\n";
     disk.close();
-    return true;
+    return entryFound;
 }
 
-// ========== BUSCAR ENTRADA POR NOME ==========
+//BUDSCAR ENTRADA POR NOME
 DirectoryEntry* findEntry(vector<DirectoryEntry> &entries, const string &targetName) {
     string targetUpper = targetName;
     transform(targetUpper.begin(), targetUpper.end(), targetUpper.begin(), ::toupper);
@@ -520,23 +504,18 @@ DirectoryEntry* findEntry(vector<DirectoryEntry> &entries, const string &targetN
         string fullName = getFullName(entry);
         transform(fullName.begin(), fullName.end(), fullName.begin(), ::toupper);
         
-        if (targetUpper == fullName) {
-            return &entry;
-        }
+        if (targetUpper == fullName) return &entry;
         
         size_t dotPos = targetUpper.find_last_of('.');
         if (dotPos == string::npos) {
             string nameOnly = cleanString(entry.filename, 8);
             transform(nameOnly.begin(), nameOnly.end(), nameOnly.begin(), ::toupper);
-            if (targetUpper == nameOnly) {
-                return &entry;
-            }
+            if (targetUpper == nameOnly) return &entry;
         }
     }
     return nullptr;
 }
 
-// ========== MAIN ==========
 int main() {
     string diskPath;
     
@@ -568,7 +547,7 @@ int main() {
         cout << "3. Inserir novo arquivo\n";
         cout << "4. Apagar arquivo\n";
         cout << "5. Renomear arquivo\n";
-        cout << "6. Ver metadados de um arquivo\n";
+        cout << "6. Exibir atributos de um arquivo\n";
         cout << "0. Sair\n";
         cout << "================================\n";
         cout << "Escolha: ";
@@ -589,11 +568,8 @@ int main() {
             getline(cin, nome);
             
             DirectoryEntry* entry = findEntry(entries, nome);
-            if (entry) {
-                readFileContent(diskPath, bs, *entry);
-            } else {
-                cout << "Arquivo não encontrado.\n";
-            }
+            if (entry) readFileContent(diskPath, bs, *entry);
+            else cout << "Arquivo não encontrado.\n";
         }
         else if (opcao == 3) {
             string arq, nome;
@@ -606,18 +582,14 @@ int main() {
             arq.erase(0, arq.find_first_not_of(" \t\n\r"));
             arq.erase(arq.find_last_not_of(" \t\n\r") + 1);
 
-            if (insertFile(diskPath, bs, arq, nome)) {
-                entries = readRootDirectory(diskPath, bs); 
-            }
+            if (insertFile(diskPath, bs, arq, nome)) entries = readRootDirectory(diskPath, bs); 
         }
         else if (opcao == 4) {
             string nome;
             cout << "Nome do arquivo a apagar: ";
             getline(cin, nome);
             
-            if (deleteFile(diskPath, bs, nome)) {
-                entries = readRootDirectory(diskPath, bs);
-            }
+            if (deleteFile(diskPath, bs, nome)) entries = readRootDirectory(diskPath, bs);
         }
         else if (opcao == 5) {
             string antigo, novo;
@@ -626,9 +598,7 @@ int main() {
             cout << "Novo nome (máx 8.3): ";
             getline(cin, novo);
             
-            if (renameFile(diskPath, bs, antigo, novo)) {
-                entries = readRootDirectory(diskPath, bs);
-            }
+            if (renameFile(diskPath, bs, antigo, novo)) entries = readRootDirectory(diskPath, bs);
         }
         else if (opcao == 6) {
             string nome;
@@ -636,11 +606,8 @@ int main() {
             getline(cin, nome);
             
             DirectoryEntry* entry = findEntry(entries, nome);
-            if (entry) {
-                showAttributes(*entry);
-            } else {
-                cout << "Arquivo não encontrado.\n";
-            }
+            if (entry) showAttributes(*entry);
+            else cout << "Arquivo não encontrado.\n";
         }
         
     } while (opcao != 0);
